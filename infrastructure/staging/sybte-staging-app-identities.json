@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "10364504833851388832"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved staging region."
+      }
+    }
+  },
+  "variables": {
+    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "workloads": [
+      "frontend",
+      "backend",
+      "idea-engine"
+    ]
+  },
+  "resources": [
+    {
+      "copy": {
+        "name": "identities",
+        "count": "[length(variables('workloads'))]"
+      },
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('id-sybte-stg-{0}-{1}', variables('workloads')[copyIndex()], variables('suffix'))]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "project": "SYBTE",
+        "environment": "staging",
+        "managedBy": "Bicep",
+        "workload": "[variables('workloads')[copyIndex()]]"
+      }
+    }
+  ],
+  "outputs": {
+    "identityResourceIds": {
+      "type": "array",
+      "copy": {
+        "count": "[length(range(0, length(variables('workloads'))))]",
+        "input": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-stg-{0}-{1}', variables('workloads')[range(0, length(variables('workloads')))[copyIndex()]], variables('suffix')))]"
+      }
+    },
+    "identityPrincipalIds": {
+      "type": "array",
+      "copy": {
+        "count": "[length(range(0, length(variables('workloads'))))]",
+        "input": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-stg-{0}-{1}', variables('workloads')[range(0, length(variables('workloads')))[copyIndex()]], variables('suffix'))), '2023-01-31').principalId]"
+      }
+    }
+  }
+}

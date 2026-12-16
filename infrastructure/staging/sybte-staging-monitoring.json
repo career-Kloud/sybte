@@ -1,0 +1,259 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "5941030012166037718"
+    }
+  },
+  "parameters": {
+    "alertEmail": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Approved operations mailbox for staging alerts. Confirm before creation."
+      }
+    },
+    "http5xxThreshold": {
+      "type": "int",
+      "minValue": 1,
+      "metadata": {
+        "description": "Approved number of HTTP 5xx responses in five minutes that triggers the alert."
+      }
+    },
+    "appLogCategories": {
+      "type": "array",
+      "metadata": {
+        "description": "Explicit supported, privacy-reviewed categories common to all three App Services."
+      }
+    },
+    "postgresLogCategories": {
+      "type": "array",
+      "metadata": {
+        "description": "Explicit supported, privacy-reviewed categories for both PostgreSQL servers."
+      }
+    },
+    "keyVaultLogCategories": {
+      "type": "array",
+      "metadata": {
+        "description": "Explicit supported, privacy-reviewed Key Vault diagnostic log categories."
+      }
+    },
+    "acrLogCategories": {
+      "type": "array",
+      "metadata": {
+        "description": "Explicit supported, privacy-reviewed ACR diagnostic log categories."
+      }
+    },
+    "includeApim": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Set true only after APIM exists; otherwise defer its diagnostics."
+      }
+    },
+    "apimLogCategories": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Explicit supported, privacy-reviewed APIM resource log categories. No payload tracing."
+      }
+    }
+  },
+  "variables": {
+    "copy": [
+      {
+        "name": "appLogs",
+        "count": "[length(parameters('appLogCategories'))]",
+        "input": {
+          "category": "[parameters('appLogCategories')[copyIndex('appLogs')]]",
+          "enabled": true
+        }
+      },
+      {
+        "name": "postgresLogs",
+        "count": "[length(parameters('postgresLogCategories'))]",
+        "input": {
+          "category": "[parameters('postgresLogCategories')[copyIndex('postgresLogs')]]",
+          "enabled": true
+        }
+      },
+      {
+        "name": "vaultLogs",
+        "count": "[length(parameters('keyVaultLogCategories'))]",
+        "input": {
+          "category": "[parameters('keyVaultLogCategories')[copyIndex('vaultLogs')]]",
+          "enabled": true
+        }
+      },
+      {
+        "name": "acrLogs",
+        "count": "[length(parameters('acrLogCategories'))]",
+        "input": {
+          "category": "[parameters('acrLogCategories')[copyIndex('acrLogs')]]",
+          "enabled": true
+        }
+      },
+      {
+        "name": "apimLogs",
+        "count": "[length(parameters('apimLogCategories'))]",
+        "input": {
+          "category": "[parameters('apimLogCategories')[copyIndex('apimLogs')]]",
+          "enabled": true
+        }
+      }
+    ],
+    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "tags": {
+      "project": "SYBTE",
+      "environment": "staging",
+      "managedBy": "Bicep"
+    },
+    "appWorkloads": [
+      "frontend",
+      "backend",
+      "idea-engine"
+    ],
+    "postgresWorkloads": [
+      "backend",
+      "idea-engine"
+    ]
+  },
+  "resources": [
+    {
+      "copy": {
+        "name": "appDiagnostics",
+        "count": "[length(range(0, length(variables('appWorkloads'))))]"
+      },
+      "condition": "[not(empty(parameters('appLogCategories')))]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.Web/sites', format('app-sybte-stg-{0}-{1}', variables('appWorkloads')[range(0, length(variables('appWorkloads')))[copyIndex()]], variables('suffix')))]",
+      "name": "diag-sybte-stg",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "logs": "[variables('appLogs')]"
+      }
+    },
+    {
+      "copy": {
+        "name": "postgresDiagnostics",
+        "count": "[length(range(0, length(variables('postgresWorkloads'))))]"
+      },
+      "condition": "[not(empty(parameters('postgresLogCategories')))]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', variables('postgresWorkloads')[range(0, length(variables('postgresWorkloads')))[copyIndex()]], variables('suffix')))]",
+      "name": "diag-sybte-stg",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "logs": "[variables('postgresLogs')]"
+      }
+    },
+    {
+      "condition": "[not(empty(parameters('keyVaultLogCategories')))]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-stg-{0}', variables('suffix')))]",
+      "name": "diag-sybte-stg",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "logs": "[variables('vaultLogs')]"
+      }
+    },
+    {
+      "condition": "[not(empty(parameters('acrLogCategories')))]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.ContainerRegistry/registries', format('acrsybtestg{0}', variables('suffix')))]",
+      "name": "diag-sybte-stg",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "logs": "[variables('acrLogs')]"
+      }
+    },
+    {
+      "condition": "[and(parameters('includeApim'), not(empty(parameters('apimLogCategories'))))]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix')))]",
+      "name": "diag-sybte-stg",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "logs": "[variables('apimLogs')]"
+      }
+    },
+    {
+      "type": "Microsoft.Insights/actionGroups",
+      "apiVersion": "2023-01-01",
+      "name": "[format('ag-sybte-stg-{0}', variables('suffix'))]",
+      "location": "global",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "groupShortName": "SYBTE-STG",
+        "enabled": true,
+        "emailReceivers": [
+          {
+            "name": "staging-operations",
+            "emailAddress": "[parameters('alertEmail')]",
+            "useCommonAlertSchema": true
+          }
+        ]
+      }
+    },
+    {
+      "copy": {
+        "name": "httpAlerts",
+        "count": "[length(variables('appWorkloads'))]"
+      },
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-sybte-stg-{0}-http5xx-{1}', variables('appWorkloads')[copyIndex()], variables('suffix'))]",
+      "location": "global",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "description": "[format('SYBTE staging {0} HTTP server errors', variables('appWorkloads')[copyIndex()])]",
+        "severity": 2,
+        "enabled": true,
+        "scopes": [
+          "[resourceId('Microsoft.Web/sites', format('app-sybte-stg-{0}-{1}', variables('appWorkloads')[copyIndex()], variables('suffix')))]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "autoMitigate": true,
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "name": "HttpServerErrors",
+              "criterionType": "StaticThresholdCriterion",
+              "metricNamespace": "Microsoft.Web/sites",
+              "metricName": "Http5xx",
+              "operator": "GreaterThanOrEqual",
+              "threshold": "[parameters('http5xxThreshold')]",
+              "timeAggregation": "Total",
+              "dimensions": [],
+              "skipMetricValidation": false
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-stg-{0}', variables('suffix')))]"
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-stg-{0}', variables('suffix')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "actionGroupId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-stg-{0}', variables('suffix')))]"
+    }
+  }
+}

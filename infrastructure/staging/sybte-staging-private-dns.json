@@ -1,0 +1,72 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "8723505472507734979"
+    }
+  },
+  "variables": {
+    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "zoneNames": [
+      "privatelink.vaultcore.azure.net",
+      "privatelink.postgres.database.azure.com",
+      "privatelink.azurecr.io"
+    ],
+    "tags": {
+      "project": "SYBTE",
+      "environment": "staging",
+      "managedBy": "Bicep"
+    }
+  },
+  "resources": [
+    {
+      "copy": {
+        "name": "zones",
+        "count": "[length(variables('zoneNames'))]"
+      },
+      "type": "Microsoft.Network/privateDnsZones",
+      "apiVersion": "2020-06-01",
+      "name": "[variables('zoneNames')[copyIndex()]]",
+      "location": "global",
+      "tags": "[variables('tags')]",
+      "properties": {}
+    },
+    {
+      "copy": {
+        "name": "links",
+        "count": "[length(range(0, length(variables('zoneNames'))))]"
+      },
+      "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+      "apiVersion": "2020-06-01",
+      "name": "[format('{0}/{1}', variables('zoneNames')[range(0, length(variables('zoneNames')))[copyIndex()]], format('link-sybte-stg-{0}', variables('suffix')))]",
+      "location": "global",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "registrationEnabled": false,
+        "virtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-stg-{0}', variables('suffix')))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[range(0, length(variables('zoneNames')))[copyIndex()]])]"
+      ]
+    }
+  ],
+  "outputs": {
+    "keyVaultPrivateDnsZoneId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[0])]"
+    },
+    "postgresPrivateDnsZoneId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[1])]"
+    },
+    "acrPrivateDnsZoneId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[2])]"
+    }
+  }
+}

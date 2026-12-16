@@ -1,0 +1,167 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "17951727480403261200"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved staging region; must match the App Service integration region."
+      }
+    },
+    "vnetAddressPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved RFC1918 IPv4 CIDR for the staging VNet; allow space for future subnets."
+      }
+    },
+    "frontendSubnetPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved frontend App Service integration CIDR; recommend /26 or larger."
+      }
+    },
+    "backendSubnetPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved NestJS backend App Service integration CIDR; recommend /26 or larger."
+      }
+    },
+    "ideaEngineSubnetPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved Idea Engine App Service integration CIDR; recommend /26 or larger."
+      }
+    },
+    "privateEndpointsSubnetPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved private endpoint subnet CIDR; sized for planned endpoints and growth."
+      }
+    },
+    "apimIntegrationSubnetPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved dedicated APIM Standard v2 subnet CIDR; /24 recommended. No other workloads."
+      }
+    }
+  },
+  "variables": {
+    "copy": [
+      {
+        "name": "delegatedSubnets",
+        "count": "[length(variables('appSubnets'))]",
+        "input": {
+          "name": "[variables('appSubnets')[copyIndex('delegatedSubnets')].name]",
+          "properties": {
+            "addressPrefix": "[variables('appSubnets')[copyIndex('delegatedSubnets')].prefix]",
+            "delegations": [
+              {
+                "name": "app-service-integration",
+                "properties": {
+                  "serviceName": "Microsoft.Web/serverFarms"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "tags": {
+      "project": "SYBTE",
+      "environment": "staging",
+      "managedBy": "Bicep"
+    },
+    "appSubnets": [
+      {
+        "name": "snet-frontend-integration",
+        "prefix": "[parameters('frontendSubnetPrefix')]"
+      },
+      {
+        "name": "snet-backend-integration",
+        "prefix": "[parameters('backendSubnetPrefix')]"
+      },
+      {
+        "name": "snet-idea-engine-integration",
+        "prefix": "[parameters('ideaEngineSubnetPrefix')]"
+      }
+    ]
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[format('nsg-sybte-stg-apim-{0}', variables('suffix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "AllowAzureKeyVaultHttps",
+            "properties": {
+              "priority": 100,
+              "direction": "Outbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "VirtualNetwork",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "AzureKeyVault",
+              "destinationPortRange": "443"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[format('vnet-sybte-stg-{0}', variables('suffix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "[parameters('vnetAddressPrefix')]"
+          ]
+        },
+        "subnets": "[concat(variables('delegatedSubnets'), createArray(createObject('name', 'snet-apim-integration', 'properties', createObject('addressPrefix', parameters('apimIntegrationSubnetPrefix'), 'networkSecurityGroup', createObject('id', resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-sybte-stg-apim-{0}', variables('suffix')))), 'delegations', createArray(createObject('name', 'apim-standard-v2-integration', 'properties', createObject('serviceName', 'Microsoft.Web/serverFarms'))))), createObject('name', 'snet-private-endpoints', 'properties', createObject('addressPrefix', parameters('privateEndpointsSubnetPrefix'), 'privateEndpointNetworkPolicies', 'Enabled'))))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-sybte-stg-apim-{0}', variables('suffix')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "vnetResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-stg-{0}', variables('suffix')))]"
+    },
+    "frontendIntegrationSubnetId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-frontend-integration')]"
+    },
+    "backendIntegrationSubnetId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-backend-integration')]"
+    },
+    "ideaEngineIntegrationSubnetId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-idea-engine-integration')]"
+    },
+    "privateEndpointsSubnetId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-private-endpoints')]"
+    },
+    "apimIntegrationSubnetId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-apim-integration')]"
+    }
+  }
+}
