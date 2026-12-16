@@ -37,10 +37,14 @@ param workloadSettings object
 @description('Approved privatelink.azurewebsites.net zone resource ID linked to staging VNet.')
 param appPrivateDnsZoneId string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+@allowed(['staging'])
+param environment string
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
   workload: workload
 }
@@ -52,16 +56,16 @@ var ports = {
 var port = ports[workload]
 
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' existing = {
-  name: 'asp-sybte-stg-${workload}-${suffix}'
+  name: 'asp-sybte-${environmentCode}-${workload}-${suffix}'
 }
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
-  name: 'id-sybte-stg-${workload}-${suffix}'
+  name: 'id-sybte-${environmentCode}-${workload}-${suffix}'
 }
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
-  name: 'acrsybtestg${suffix}'
+  name: 'acrsybte${environmentCode}${suffix}'
 }
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
 resource integration 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
   parent: vnet
@@ -73,7 +77,7 @@ resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' e
 }
 
 var baseSettings = {
-  ENVIRONMENT: 'staging'
+  ENVIRONMENT: environment
   PORT: port
   WEBSITES_PORT: port
   WEBSITES_ENABLE_APP_SERVICE_STORAGE: 'false'
@@ -97,7 +101,7 @@ var frontendSettings = workload == 'frontend' ? {
 var settings = union(workloadSettings, baseSettings, backendSafety, corsSettings, nodeSettings, frontendSettings)
 
 resource app 'Microsoft.Web/sites@2024-04-01' = {
-  name: 'app-sybte-stg-${workload}-${suffix}'
+  name: 'app-sybte-${environmentCode}-${workload}-${suffix}'
   location: location
   kind: 'app,linux,container'
   tags: tags
@@ -152,7 +156,7 @@ resource scmPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-
 }
 
 resource endpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: 'pe-sybte-stg-app-${workload}-${suffix}'
+  name: 'pe-sybte-${environmentCode}-app-${workload}-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -161,7 +165,7 @@ resource endpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
     }
     privateLinkServiceConnections: [
       {
-        name: 'sybte-stg-app-${workload}'
+        name: 'sybte-${environmentCode}-app-${workload}'
         properties: {
           privateLinkServiceId: app.id
           groupIds: [

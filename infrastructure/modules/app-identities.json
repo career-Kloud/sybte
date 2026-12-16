@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "10364504833851388832"
+      "templateHash": "5111141878012871226"
     }
   },
   "parameters": {
@@ -14,47 +15,55 @@
       "metadata": {
         "description": "Approved staging region."
       }
+    },
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "production",
+        "staging"
+      ]
     }
   },
   "variables": {
-    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+    "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
     "workloads": [
       "frontend",
       "backend",
       "idea-engine"
     ]
   },
-  "resources": [
-    {
+  "resources": {
+    "identities": {
       "copy": {
         "name": "identities",
         "count": "[length(variables('workloads'))]"
       },
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
       "apiVersion": "2023-01-31",
-      "name": "[format('id-sybte-stg-{0}-{1}', variables('workloads')[copyIndex()], variables('suffix'))]",
+      "name": "[format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[copyIndex()], variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": {
         "project": "SYBTE",
-        "environment": "staging",
+        "environment": "[parameters('environment')]",
         "managedBy": "Bicep",
         "workload": "[variables('workloads')[copyIndex()]]"
       }
     }
-  ],
+  },
   "outputs": {
     "identityResourceIds": {
       "type": "array",
       "copy": {
         "count": "[length(range(0, length(variables('workloads'))))]",
-        "input": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-stg-{0}-{1}', variables('workloads')[range(0, length(variables('workloads')))[copyIndex()]], variables('suffix')))]"
+        "input": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[range(0, length(variables('workloads')))[copyIndex()]], variables('suffix')))]"
       }
     },
     "identityPrincipalIds": {
       "type": "array",
       "copy": {
         "count": "[length(range(0, length(variables('workloads'))))]",
-        "input": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-stg-{0}-{1}', variables('workloads')[range(0, length(variables('workloads')))[copyIndex()]], variables('suffix'))), '2023-01-31').principalId]"
+        "input": "[reference(format('identities[{0}]', range(0, length(variables('workloads')))[copyIndex()])).principalId]"
       }
     }
   }

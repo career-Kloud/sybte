@@ -1,15 +1,26 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "8723505472507734979"
+      "templateHash": "11230064019801146997"
+    }
+  },
+  "parameters": {
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "production",
+        "staging"
+      ]
     }
   },
   "variables": {
-    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+    "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
     "zoneNames": [
       "privatelink.vaultcore.azure.net",
       "privatelink.postgres.database.azure.com",
@@ -17,12 +28,18 @@
     ],
     "tags": {
       "project": "SYBTE",
-      "environment": "staging",
+      "environment": "[parameters('environment')]",
       "managedBy": "Bicep"
     }
   },
-  "resources": [
-    {
+  "resources": {
+    "vnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+    },
+    "zones": {
       "copy": {
         "name": "zones",
         "count": "[length(variables('zoneNames'))]"
@@ -34,27 +51,27 @@
       "tags": "[variables('tags')]",
       "properties": {}
     },
-    {
+    "links": {
       "copy": {
         "name": "links",
         "count": "[length(range(0, length(variables('zoneNames'))))]"
       },
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
-      "name": "[format('{0}/{1}', variables('zoneNames')[range(0, length(variables('zoneNames')))[copyIndex()]], format('link-sybte-stg-{0}', variables('suffix')))]",
+      "name": "[format('{0}/{1}', variables('zoneNames')[range(0, length(variables('zoneNames')))[copyIndex()]], format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
       "location": "global",
       "tags": "[variables('tags')]",
       "properties": {
         "registrationEnabled": false,
         "virtualNetwork": {
-          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-stg-{0}', variables('suffix')))]"
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[range(0, length(variables('zoneNames')))[copyIndex()]])]"
+        "[format('zones[{0}]', range(0, length(variables('zoneNames')))[copyIndex()])]"
       ]
     }
-  ],
+  },
   "outputs": {
     "keyVaultPrivateDnsZoneId": {
       "type": "string",

@@ -2,15 +2,18 @@
 // Do not deploy a duplicate zone if the administrator specifies a shared zone.
 targetScope = 'resourceGroup'
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
 
 resource zone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
@@ -22,7 +25,7 @@ resource zone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
 
 resource link 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
   parent: zone
-  name: 'link-sybte-stg-${suffix}'
+  name: 'link-sybte-${environmentCode}-${suffix}'
   location: 'global'
   tags: tags
   properties: {

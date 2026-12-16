@@ -6,7 +6,10 @@ targetScope = 'resourceGroup'
 @description('Approved staging region.')
 param location string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var workloads = [
   'frontend'
   'backend'
@@ -14,11 +17,11 @@ var workloads = [
 ]
 
 resource identities 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = [for workload in workloads: {
-  name: 'id-sybte-stg-${workload}-${suffix}'
+  name: 'id-sybte-${environmentCode}-${workload}-${suffix}'
   location: location
   tags: {
     project: 'SYBTE'
-    environment: 'staging'
+    environment: environment
     managedBy: 'Bicep'
     workload: workload
   }

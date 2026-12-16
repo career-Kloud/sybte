@@ -15,7 +15,10 @@ param backendSku string
 @description('Approved Linux App Service SKU for Idea Engine; check regional availability and quota.')
 param ideaEngineSku string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 
 var workloads = [
   {
@@ -33,12 +36,12 @@ var workloads = [
 ]
 
 resource plans 'Microsoft.Web/serverfarms@2024-04-01' = [for workload in workloads: {
-  name: 'asp-sybte-stg-${workload.name}-${suffix}'
+  name: 'asp-sybte-${environmentCode}-${workload.name}-${suffix}'
   location: location
   kind: 'linux'
   tags: {
     project: 'SYBTE'
-    environment: 'staging'
+    environment: environment
     managedBy: 'Bicep'
     workload: workload.name
   }

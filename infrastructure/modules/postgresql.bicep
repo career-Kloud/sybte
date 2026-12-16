@@ -31,17 +31,20 @@ param administratorLoginPassword string
 @description('Full ID of the approved privatelink.postgres.database.azure.com zone, linked to the staging VNet.')
 param postgresPrivateDnsZoneId string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
   workload: workload
 }
-var databaseName = workload == 'backend' ? 'sybte_backend_staging' : 'sybte_ideas_staging'
+var databaseName = workload == 'backend' ? 'sybte_backend_${environment}' : 'sybte_ideas_${environment}'
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
 
 resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
@@ -50,7 +53,7 @@ resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' e
 }
 
 resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
-  name: 'psql-sybte-stg-${workload}-${suffix}'
+  name: 'psql-sybte-${environmentCode}-${workload}-${suffix}'
   location: location
   tags: tags
   sku: {
@@ -89,7 +92,7 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
 }
 
 resource privateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: 'pe-sybte-stg-psql-${workload}-${suffix}'
+  name: 'pe-sybte-${environmentCode}-psql-${workload}-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -98,7 +101,7 @@ resource privateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
     }
     privateLinkServiceConnections: [
       {
-        name: 'sybte-stg-postgres-${workload}'
+        name: 'sybte-${environmentCode}-postgres-${workload}'
         properties: {
           privateLinkServiceId: server.id
           groupIds: [

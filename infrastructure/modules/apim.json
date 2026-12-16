@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "3700460560085833928"
+      "templateHash": "16043418530817993619"
     }
   },
   "parameters": {
@@ -28,13 +28,20 @@
       "metadata": {
         "description": "Approved operational publisher email; no personal placeholder."
       }
+    },
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "staging"
+      ]
     }
   },
   "variables": {
-    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+    "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
     "tags": {
       "project": "SYBTE",
-      "environment": "staging",
+      "environment": "[parameters('environment')]",
       "managedBy": "Bicep"
     }
   },
@@ -42,7 +49,7 @@
     {
       "type": "Microsoft.ApiManagement/service",
       "apiVersion": "2024-05-01",
-      "name": "[format('apim-sybte-stg-{0}', variables('suffix'))]",
+      "name": "[format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "sku": {
@@ -57,7 +64,7 @@
         "publisherEmail": "[parameters('publisherEmail')]",
         "virtualNetworkType": "External",
         "virtualNetworkConfiguration": {
-          "subnetResourceId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-apim-integration')]"
+          "subnetResourceId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-apim-integration')]"
         },
         "publicNetworkAccess": "Enabled"
       }
@@ -65,13 +72,13 @@
     {
       "type": "Microsoft.ApiManagement/service/policies",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}', format('apim-sybte-stg-{0}', variables('suffix')), 'policy')]",
+      "name": "[format('{0}/{1}', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'policy')]",
       "properties": {
         "format": "rawxml",
-        "value": "<policies>\n  <inbound>\n    <return-response>\n      <set-status code=\"503\" reason=\"Staging API not enabled\" />\n    </return-response>\n  </inbound>\n  <backend>\n    <forward-request />\n  </backend>\n  <outbound />\n  <on-error />\n</policies>\n"
+        "value": "<policies>\r\n  <inbound>\r\n    <return-response>\r\n      <set-status code=\"503\" reason=\"Staging API not enabled\" />\r\n    </return-response>\r\n  </inbound>\r\n  <backend>\r\n    <forward-request />\r\n  </backend>\r\n  <outbound />\r\n  <on-error />\r\n</policies>\r\n"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix')))]"
+        "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
       ]
     },
     {
@@ -85,12 +92,12 @@
     {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
-      "name": "[format('{0}/{1}', 'privatelink.azure-api.net', format('link-sybte-stg-{0}', variables('suffix')))]",
+      "name": "[format('{0}/{1}', 'privatelink.azure-api.net', format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
       "location": "global",
       "properties": {
         "registrationEnabled": false,
         "virtualNetwork": {
-          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-stg-{0}', variables('suffix')))]"
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
         }
       },
       "dependsOn": [
@@ -100,18 +107,18 @@
     {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-05-01",
-      "name": "[format('pe-sybte-stg-apim-{0}', variables('suffix'))]",
+      "name": "[format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "properties": {
         "subnet": {
-          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-private-endpoints')]"
+          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
         },
         "privateLinkServiceConnections": [
           {
-            "name": "sybte-stg-apim",
+            "name": "[format('sybte-{0}-apim', variables('environmentCode'))]",
             "properties": {
-              "privateLinkServiceId": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix')))]",
+              "privateLinkServiceId": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
               "groupIds": [
                 "Gateway"
               ]
@@ -120,14 +127,14 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix')))]",
-        "[resourceId('Microsoft.ApiManagement/service/policies', format('apim-sybte-stg-{0}', variables('suffix')), 'policy')]"
+        "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+        "[resourceId('Microsoft.ApiManagement/service/policies', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'policy')]"
       ]
     },
     {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}', format('pe-sybte-stg-apim-{0}', variables('suffix')), 'default')]",
+      "name": "[format('{0}/{1}', format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')), 'default')]",
       "properties": {
         "privateDnsZoneConfigs": [
           {
@@ -139,8 +146,8 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-stg-apim-{0}', variables('suffix')))]",
-        "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', 'privatelink.azure-api.net', format('link-sybte-stg-{0}', variables('suffix')))]",
+        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')))]",
+        "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', 'privatelink.azure-api.net', format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.azure-api.net')]"
       ]
     }
@@ -148,15 +155,15 @@
   "outputs": {
     "apimResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix')))]"
+      "value": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
     },
     "gatewayUrl": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix'))), '2024-05-01').gatewayUrl]"
+      "value": "[reference(resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))), '2024-05-01').gatewayUrl]"
     },
     "privateEndpointResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-stg-apim-{0}', variables('suffix')))]"
+      "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')))]"
     }
   }
 }

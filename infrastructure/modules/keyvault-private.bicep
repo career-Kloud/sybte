@@ -11,19 +11,22 @@ param location string
 @minLength(1)
 param keyVaultPrivateDnsZoneId string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
-  name: 'kv-sy-stg-${suffix}'
+  name: 'kv-sy-${environmentCode}-${suffix}'
 }
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
 
 resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
@@ -32,7 +35,7 @@ resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' e
 }
 
 resource vaultEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: 'pe-sybte-stg-kv-${suffix}'
+  name: 'pe-sybte-${environmentCode}-kv-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -41,7 +44,7 @@ resource vaultEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
     }
     privateLinkServiceConnections: [
       {
-        name: 'sybte-stg-vault'
+        name: 'sybte-${environmentCode}-vault'
         properties: {
           privateLinkServiceId: vault.id
           groupIds: [

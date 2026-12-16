@@ -32,10 +32,13 @@ param includeApim bool = false
 @description('Explicit supported, privacy-reviewed APIM resource log categories. No payload tracing.')
 param apimLogCategories array = []
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 var appWorkloads = [
@@ -49,22 +52,22 @@ var postgresWorkloads = [
 ]
 
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
-  name: 'log-sybte-stg-${suffix}'
+  name: 'log-sybte-${environmentCode}-${suffix}'
 }
 resource apps 'Microsoft.Web/sites@2024-04-01' existing = [for workload in appWorkloads: {
-  name: 'app-sybte-stg-${workload}-${suffix}'
+  name: 'app-sybte-${environmentCode}-${workload}-${suffix}'
 }]
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = [for workload in postgresWorkloads: {
-  name: 'psql-sybte-stg-${workload}-${suffix}'
+  name: 'psql-sybte-${environmentCode}-${workload}-${suffix}'
 }]
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
-  name: 'kv-sy-stg-${suffix}'
+  name: 'kv-sy-${environmentCode}-${suffix}'
 }
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
-  name: 'acrsybtestg${suffix}'
+  name: 'acrsybte${environmentCode}${suffix}'
 }
 resource apim 'Microsoft.ApiManagement/service@2024-05-01' existing = {
-  name: 'apim-sybte-stg-${suffix}'
+  name: 'apim-sybte-${environmentCode}-${suffix}'
 }
 
 // Empty arrays intentionally omit log collection for that resource type.
@@ -91,7 +94,7 @@ var apimLogs = [for category in apimLogCategories: {
 }]
 
 resource appDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = [for i in range(0, length(appWorkloads)): if (!empty(appLogCategories)) {
-  name: 'diag-sybte-stg'
+  name: 'diag-sybte-${environmentCode}'
   scope: apps[i]
   properties: {
     workspaceId: workspace.id
@@ -99,7 +102,7 @@ resource appDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previe
   }
 }]
 resource postgresDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = [for i in range(0, length(postgresWorkloads)): if (!empty(postgresLogCategories)) {
-  name: 'diag-sybte-stg'
+  name: 'diag-sybte-${environmentCode}'
   scope: postgres[i]
   properties: {
     workspaceId: workspace.id
@@ -107,7 +110,7 @@ resource postgresDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-p
   }
 }]
 resource vaultDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(keyVaultLogCategories)) {
-  name: 'diag-sybte-stg'
+  name: 'diag-sybte-${environmentCode}'
   scope: vault
   properties: {
     workspaceId: workspace.id
@@ -115,7 +118,7 @@ resource vaultDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-prev
   }
 }
 resource acrDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(acrLogCategories)) {
-  name: 'diag-sybte-stg'
+  name: 'diag-sybte-${environmentCode}'
   scope: registry
   properties: {
     workspaceId: workspace.id
@@ -123,7 +126,7 @@ resource acrDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previe
   }
 }
 resource apimDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (includeApim && !empty(apimLogCategories)) {
-  name: 'diag-sybte-stg'
+  name: 'diag-sybte-${environmentCode}'
   scope: apim
   properties: {
     workspaceId: workspace.id
@@ -132,15 +135,15 @@ resource apimDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previ
 }
 
 resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
-  name: 'ag-sybte-stg-${suffix}'
+  name: 'ag-sybte-${environmentCode}-${suffix}'
   location: 'global'
   tags: tags
   properties: {
-    groupShortName: 'SYBTE-STG'
+    groupShortName: 'SYBTE-${toUpper(environmentCode)}'
     enabled: true
     emailReceivers: [
       {
-        name: 'staging-operations'
+        name: '${environment}-operations'
         emailAddress: alertEmail
         useCommonAlertSchema: true
       }
@@ -149,7 +152,7 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
 }
 
 resource httpAlerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (workload, i) in appWorkloads: {
-  name: 'alert-sybte-stg-${workload}-http5xx-${suffix}'
+  name: 'alert-sybte-${environmentCode}-${workload}-http5xx-${suffix}'
   location: 'global'
   tags: tags
   properties: {

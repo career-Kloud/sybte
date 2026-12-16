@@ -1,4 +1,4 @@
-// SYBTE staging only - revised network draft; supersedes sybte-staging-network.bicep.
+// SYBTE virtual network and integration subnets.
 // Use only this version for initial provisioning after approval,
 // subscription inventory, RBAC, policy, non-overlapping CIDRs and What-If.
 // Keep the full subnet list in this template when extending the VNet.
@@ -28,10 +28,13 @@ param privateEndpointsSubnetPrefix string
 @description('Approved dedicated APIM Standard v2 subnet CIDR; /24 recommended. No other workloads.')
 param apimIntegrationSubnetPrefix string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 var appSubnets = [
@@ -65,7 +68,7 @@ var delegatedSubnets = [for subnet in appSubnets: {
 }]
 
 resource apimNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
-  name: 'nsg-sybte-stg-apim-${suffix}'
+  name: 'nsg-sybte-${environmentCode}-apim-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -88,7 +91,7 @@ resource apimNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
 }
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
   location: location
   tags: tags
   properties: {

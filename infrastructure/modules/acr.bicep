@@ -10,15 +10,18 @@ param location string
 @description('Full ID of the approved privatelink.azurecr.io DNS zone linked to the staging VNet.')
 param acrPrivateDnsZoneId string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
 
 resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
@@ -27,7 +30,7 @@ resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' e
 }
 
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
-  name: 'acrsybtestg${suffix}'
+  name: 'acrsybte${environmentCode}${suffix}'
   location: location
   tags: tags
   sku: {
@@ -45,7 +48,7 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
 }
 
 resource privateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: 'pe-sybte-stg-acr-${suffix}'
+  name: 'pe-sybte-${environmentCode}-acr-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -54,7 +57,7 @@ resource privateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
     }
     privateLinkServiceConnections: [
       {
-        name: 'sybte-stg-acr'
+        name: 'sybte-${environmentCode}-acr'
         properties: {
           privateLinkServiceId: registry.id
           groupIds: [

@@ -6,15 +6,18 @@ targetScope = 'resourceGroup'
 @description('Confirm the target region with the Azure administrator before deployment.')
 param location string = 'uksouth'
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+param environment 'staging' | 'production'
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: 'log-sybte-stg-${suffix}'
+  name: 'log-sybte-${environmentCode}-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -30,7 +33,7 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 }
 
 resource insights 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'appi-sybte-stg-${suffix}'
+  name: 'appi-sybte-${environmentCode}-${suffix}'
   location: location
   kind: 'web'
   tags: tags
@@ -44,7 +47,7 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
 // No secrets or access grants are included. Private connectivity and the
 // required RBAC data-plane grants must be added before any application uses it.
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'kv-sy-stg-${suffix}'
+  name: 'kv-sy-${environmentCode}-${suffix}'
   location: location
   tags: tags
   properties: {

@@ -1,0 +1,309 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "13360144801692144300"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "uksouth"
+    },
+    "workload": {
+      "type": "string",
+      "allowedValues": [
+        "backend",
+        "frontend",
+        "idea-engine"
+      ]
+    },
+    "imageRepositoryTag": {
+      "type": "string"
+    },
+    "healthCheckPath": {
+      "type": "string"
+    },
+    "allowedOrigins": {
+      "type": "string"
+    },
+    "appPrivateDnsZoneId": {
+      "type": "string"
+    },
+    "workloadSettings": {
+      "type": "secureObject"
+    }
+  },
+  "resources": {
+    "application": {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('staging-{0}', parameters('workload'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "staging"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "workload": {
+            "value": "[parameters('workload')]"
+          },
+          "imageRepositoryTag": {
+            "value": "[parameters('imageRepositoryTag')]"
+          },
+          "healthCheckPath": {
+            "value": "[parameters('healthCheckPath')]"
+          },
+          "allowedOrigins": {
+            "value": "[parameters('allowedOrigins')]"
+          },
+          "appPrivateDnsZoneId": {
+            "value": "[parameters('appPrivateDnsZoneId')]"
+          },
+          "workloadSettings": {
+            "value": "[parameters('workloadSettings')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "12998926647666630541"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved staging region matching the VNet, plan and identity."
+              }
+            },
+            "workload": {
+              "type": "string",
+              "allowedValues": [
+                "frontend",
+                "backend",
+                "idea-engine"
+              ]
+            },
+            "imageRepositoryTag": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Approved registry repository and immutable version tag, e.g. sybte-backend:stg-<commit>. No registry hostname or localhost."
+              }
+            },
+            "healthCheckPath": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Verified unauthenticated health endpoint returning HTTP 200-299. Do not assume the backend has one yet."
+              }
+            },
+            "allowedOrigins": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Approved comma-separated staging browser origins. Required for backend and Idea Engine; ignored for frontend."
+              }
+            },
+            "workloadSettings": {
+              "type": "secureObject",
+              "metadata": {
+                "description": "Complete reviewed workload-specific string-valued settings. Secrets must be Key Vault references, not literal values."
+              }
+            },
+            "appPrivateDnsZoneId": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Approved privatelink.azurewebsites.net zone resource ID linked to staging VNet."
+              }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "tags": {
+              "project": "SYBTE",
+              "environment": "[parameters('environment')]",
+              "managedBy": "Bicep",
+              "workload": "[parameters('workload')]"
+            },
+            "ports": {
+              "frontend": "3000",
+              "backend": "4000",
+              "idea-engine": "8000"
+            },
+            "port": "[variables('ports')[parameters('workload')]]",
+            "baseSettings": {
+              "ENVIRONMENT": "[parameters('environment')]",
+              "PORT": "[variables('port')]",
+              "WEBSITES_PORT": "[variables('port')]",
+              "WEBSITES_ENABLE_APP_SERVICE_STORAGE": "false"
+            },
+            "backendSafety": "[if(equals(parameters('workload'), 'backend'), createObject('SYBTE_STAGING_MODE', 'true', 'BILLING_CHECKOUT_PAUSED', 'true', 'ACCELERATOR_RETENTION_ENABLED', 'false', 'GEOIP_ENABLED', 'false'), createObject())]",
+            "corsSettings": "[if(not(equals(parameters('workload'), 'frontend')), createObject('ALLOWED_ORIGINS', parameters('allowedOrigins')), createObject())]",
+            "nodeSettings": "[if(not(equals(parameters('workload'), 'idea-engine')), createObject('NODE_ENV', 'production'), createObject())]",
+            "frontendSettings": "[if(equals(parameters('workload'), 'frontend'), createObject('NEXT_TELEMETRY_DISABLED', '1'), createObject())]",
+            "settings": "[union(parameters('workloadSettings'), variables('baseSettings'), variables('backendSafety'), variables('corsSettings'), variables('nodeSettings'), variables('frontendSettings'))]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Web/sites",
+              "apiVersion": "2024-04-01",
+              "name": "[format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "kind": "app,linux,container",
+              "tags": "[variables('tags')]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))))]": {}
+                }
+              },
+              "properties": {
+                "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('asp-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]",
+                "reserved": true,
+                "httpsOnly": true,
+                "publicNetworkAccess": "Disabled",
+                "virtualNetworkSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), format('snet-{0}-integration', parameters('workload')))]",
+                "vnetImagePullEnabled": true,
+                "vnetRouteAllEnabled": true,
+                "keyVaultReferenceIdentity": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]",
+                "clientAffinityEnabled": false,
+                "siteConfig": {
+                  "copy": [
+                    {
+                      "name": "appSettings",
+                      "count": "[length(items(variables('settings')))]",
+                      "input": {
+                        "name": "[items(variables('settings'))[copyIndex('appSettings')].key]",
+                        "value": "[string(items(variables('settings'))[copyIndex('appSettings')].value)]"
+                      }
+                    }
+                  ],
+                  "linuxFxVersion": "[format('DOCKER|{0}/{1}', reference(resourceId('Microsoft.ContainerRegistry/registries', format('acrsybte{0}{1}', variables('environmentCode'), variables('suffix'))), '2023-07-01').loginServer, parameters('imageRepositoryTag'))]",
+                  "acrUseManagedIdentityCreds": true,
+                  "acrUserManagedIdentityID": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))), '2023-01-31').clientId]",
+                  "alwaysOn": true,
+                  "ftpsState": "Disabled",
+                  "minTlsVersion": "1.2",
+                  "scmMinTlsVersion": "1.2",
+                  "http20Enabled": true,
+                  "webSocketsEnabled": "[equals(parameters('workload'), 'backend')]",
+                  "healthCheckPath": "[parameters('healthCheckPath')]"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+              "apiVersion": "2024-04-01",
+              "name": "[format('{0}/{1}', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), 'ftp')]",
+              "properties": {
+                "allow": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+              "apiVersion": "2024-04-01",
+              "name": "[format('{0}/{1}', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), 'scm')]",
+              "properties": {
+                "allow": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-05-01",
+              "name": "[format('pe-sybte-{0}-app-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[format('sybte-{0}-app-{1}', variables('environmentCode'), parameters('workload'))]",
+                    "properties": {
+                      "privateLinkServiceId": "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]",
+                      "groupIds": [
+                        "sites"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('pe-sybte-{0}-app-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "app-service",
+                    "properties": {
+                      "privateDnsZoneId": "[parameters('appPrivateDnsZoneId')]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-app-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "appId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
+            },
+            "hostname": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))), '2024-04-01').defaultHostName]"
+            },
+            "privateEndpointId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-app-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
+            }
+          }
+        }
+      }
+    }
+  },
+  "outputs": {
+    "hostname": {
+      "type": "string",
+      "value": "[reference('application').outputs.hostname.value]"
+    }
+  }
+}

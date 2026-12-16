@@ -20,15 +20,19 @@ param publisherName string
 @description('Approved operational publisher email; no personal placeholder.')
 param publisherEmail string
 
-var suffix = uniqueString(resourceGroup().id, 'sybte-stg')
+@allowed(['staging'])
+param environment string
+
+var environmentCode = environment == 'staging' ? 'stg' : 'prd'
+var suffix = uniqueString(resourceGroup().id, 'sybte-${environmentCode}')
 var tags = {
   project: 'SYBTE'
-  environment: 'staging'
+  environment: environment
   managedBy: 'Bicep'
 }
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: 'vnet-sybte-stg-${suffix}'
+  name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
 resource apimSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
   parent: vnet
@@ -40,7 +44,7 @@ resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' e
 }
 
 resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
-  name: 'apim-sybte-stg-${suffix}'
+  name: 'apim-sybte-${environmentCode}-${suffix}'
   location: location
   tags: tags
   sku: {
@@ -95,7 +99,7 @@ resource zone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
 }
 resource link 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
   parent: zone
-  name: 'link-sybte-stg-${suffix}'
+  name: 'link-sybte-${environmentCode}-${suffix}'
   location: 'global'
   properties: {
     registrationEnabled: false
@@ -106,7 +110,7 @@ resource link 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01'
 }
 
 resource endpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
-  name: 'pe-sybte-stg-apim-${suffix}'
+  name: 'pe-sybte-${environmentCode}-apim-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -115,7 +119,7 @@ resource endpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
     }
     privateLinkServiceConnections: [
       {
-        name: 'sybte-stg-apim'
+        name: 'sybte-${environmentCode}-apim'
         properties: {
           privateLinkServiceId: apim.id
           groupIds: [

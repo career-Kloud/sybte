@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "15071643483280238973"
+      "templateHash": "16555150320877485184"
     }
   },
   "parameters": {
@@ -15,21 +16,29 @@
       "metadata": {
         "description": "Confirm the target region with the Azure administrator before deployment."
       }
+    },
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "production",
+        "staging"
+      ]
     }
   },
   "variables": {
-    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+    "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
     "tags": {
       "project": "SYBTE",
-      "environment": "staging",
+      "environment": "[parameters('environment')]",
       "managedBy": "Bicep"
     }
   },
-  "resources": [
-    {
+  "resources": {
+    "workspace": {
       "type": "Microsoft.OperationalInsights/workspaces",
       "apiVersion": "2023-09-01",
-      "name": "[format('log-sybte-stg-{0}', variables('suffix'))]",
+      "name": "[format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "properties": {
@@ -43,26 +52,26 @@
         }
       }
     },
-    {
+    "insights": {
       "type": "Microsoft.Insights/components",
       "apiVersion": "2020-02-02",
-      "name": "[format('appi-sybte-stg-{0}', variables('suffix'))]",
+      "name": "[format('appi-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "kind": "web",
       "tags": "[variables('tags')]",
       "properties": {
         "Application_Type": "web",
-        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "DisableLocalAuth": true
       },
       "dependsOn": [
-        "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]"
+        "workspace"
       ]
     },
-    {
+    "vault": {
       "type": "Microsoft.KeyVault/vaults",
       "apiVersion": "2023-07-01",
-      "name": "[format('kv-sy-stg-{0}', variables('suffix'))]",
+      "name": "[format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "properties": {
@@ -85,19 +94,19 @@
         }
       }
     }
-  ],
+  },
   "outputs": {
     "workspaceResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]"
+      "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
     },
     "applicationInsightsResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Insights/components', format('appi-sybte-stg-{0}', variables('suffix')))]"
+      "value": "[resourceId('Microsoft.Insights/components', format('appi-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
     },
     "keyVaultResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-stg-{0}', variables('suffix')))]"
+      "value": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
     }
   }
 }

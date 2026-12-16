@@ -4,16 +4,171 @@
   "metadata": {
     "_generator": {
       "name": "bicep",
-      "version": "0.50.24.23643",
-      "templateHash": "9052064397109656877"
+      "version": "0.49.2.45890",
+      "templateHash": "16135199199530103429"
     }
   },
   "parameters": {
     "location": {
+      "type": "string",
+      "defaultValue": "uksouth"
+    },
+    "vnetAddressPrefix": {
+      "type": "string"
+    },
+    "frontendSubnetPrefix": {
+      "type": "string"
+    },
+    "backendSubnetPrefix": {
+      "type": "string"
+    },
+    "ideaEngineSubnetPrefix": {
+      "type": "string"
+    },
+    "privateEndpointsSubnetPrefix": {
+      "type": "string"
+    },
+    "apimIntegrationSubnetPrefix": {
       "type": "string"
     }
   },
+  "variables": {
+    "environment": "staging"
+  },
   "resources": [
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-appservice-plans",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "frontendSku": {
+            "value": "P1v3"
+          },
+          "backendSku": {
+            "value": "P1v3"
+          },
+          "ideaEngineSku": {
+            "value": "P1v3"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "11050280732188175586"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved staging region; must match the staging VNet region."
+              }
+            },
+            "frontendSku": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved Linux App Service SKU for frontend; check regional availability and quota."
+              }
+            },
+            "backendSku": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved Linux App Service SKU for backend; check regional availability and quota."
+              }
+            },
+            "ideaEngineSku": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved Linux App Service SKU for Idea Engine; check regional availability and quota."
+              }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "workloads": [
+              {
+                "name": "frontend",
+                "sku": "[parameters('frontendSku')]"
+              },
+              {
+                "name": "backend",
+                "sku": "[parameters('backendSku')]"
+              },
+              {
+                "name": "idea-engine",
+                "sku": "[parameters('ideaEngineSku')]"
+              }
+            ]
+          },
+          "resources": {
+            "plans": {
+              "copy": {
+                "name": "plans",
+                "count": "[length(variables('workloads'))]"
+              },
+              "type": "Microsoft.Web/serverfarms",
+              "apiVersion": "2024-04-01",
+              "name": "[format('asp-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[copyIndex()].name, variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "kind": "linux",
+              "tags": {
+                "project": "SYBTE",
+                "environment": "[parameters('environment')]",
+                "managedBy": "Bicep",
+                "workload": "[variables('workloads')[copyIndex()].name]"
+              },
+              "sku": {
+                "name": "[variables('workloads')[copyIndex()].sku]",
+                "capacity": 1
+              },
+              "properties": {
+                "reserved": true,
+                "zoneRedundant": false,
+                "perSiteScaling": false
+              }
+            }
+          },
+          "outputs": {
+            "frontendPlanId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Web/serverfarms', format('asp-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[0].name, variables('suffix')))]"
+            },
+            "backendPlanId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Web/serverfarms', format('asp-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[1].name, variables('suffix')))]"
+            },
+            "ideaEnginePlanId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Web/serverfarms', format('asp-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[2].name, variables('suffix')))]"
+            }
+          }
+        }
+      }
+    },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
@@ -24,36 +179,40 @@
         },
         "mode": "Incremental",
         "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          },
           "location": {
             "value": "[parameters('location')]"
           },
-          "apimIntegrationSubnetPrefix": {
-            "value": "10.10.0.0/24"
-          },
-          "backendSubnetPrefix": {
-            "value": "10.10.1.0/24"
+          "vnetAddressPrefix": {
+            "value": "[parameters('vnetAddressPrefix')]"
           },
           "frontendSubnetPrefix": {
-            "value": "10.10.2.0/24"
+            "value": "[parameters('frontendSubnetPrefix')]"
+          },
+          "backendSubnetPrefix": {
+            "value": "[parameters('backendSubnetPrefix')]"
           },
           "ideaEngineSubnetPrefix": {
-            "value": "10.10.3.0/24"
+            "value": "[parameters('ideaEngineSubnetPrefix')]"
           },
           "privateEndpointsSubnetPrefix": {
-            "value": "10.10.4.0/24"
+            "value": "[parameters('privateEndpointsSubnetPrefix')]"
           },
-          "vnetAddressPrefix": {
-            "value": "10.10.0.0/16"
+          "apimIntegrationSubnetPrefix": {
+            "value": "[parameters('apimIntegrationSubnetPrefix')]"
           }
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
           "contentVersion": "1.0.0.0",
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.50.24.23643",
-              "templateHash": "2005161803756694054"
+              "version": "0.49.2.45890",
+              "templateHash": "10317943705169404295"
             }
           },
           "parameters": {
@@ -98,6 +257,13 @@
               "metadata": {
                 "description": "Approved dedicated APIM Standard v2 subnet CIDR; /24 recommended. No other workloads."
               }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
             }
           },
           "variables": {
@@ -121,10 +287,11 @@
                 }
               }
             ],
-            "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
             "tags": {
               "project": "SYBTE",
-              "environment": "staging",
+              "environment": "[parameters('environment')]",
               "managedBy": "Bicep"
             },
             "appSubnets": [
@@ -142,11 +309,11 @@
               }
             ]
           },
-          "resources": [
-            {
+          "resources": {
+            "apimNsg": {
               "type": "Microsoft.Network/networkSecurityGroups",
               "apiVersion": "2024-05-01",
-              "name": "[format('nsg-sybte-stg-apim-{0}', variables('suffix'))]",
+              "name": "[format('nsg-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix'))]",
               "location": "[parameters('location')]",
               "tags": "[variables('tags')]",
               "properties": {
@@ -167,10 +334,10 @@
                 ]
               }
             },
-            {
+            "vnet": {
               "type": "Microsoft.Network/virtualNetworks",
               "apiVersion": "2024-05-01",
-              "name": "[format('vnet-sybte-stg-{0}', variables('suffix'))]",
+              "name": "[format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
               "location": "[parameters('location')]",
               "tags": "[variables('tags')]",
               "properties": {
@@ -179,41 +346,596 @@
                     "[parameters('vnetAddressPrefix')]"
                   ]
                 },
-                "subnets": "[concat(variables('delegatedSubnets'), createArray(createObject('name', 'snet-apim-integration', 'properties', createObject('addressPrefix', parameters('apimIntegrationSubnetPrefix'), 'networkSecurityGroup', createObject('id', resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-sybte-stg-apim-{0}', variables('suffix')))), 'delegations', createArray(createObject('name', 'apim-standard-v2-integration', 'properties', createObject('serviceName', 'Microsoft.Web/serverFarms'))))), createObject('name', 'snet-private-endpoints', 'properties', createObject('addressPrefix', parameters('privateEndpointsSubnetPrefix'), 'privateEndpointNetworkPolicies', 'Enabled'))))]"
+                "subnets": "[concat(variables('delegatedSubnets'), createArray(createObject('name', 'snet-apim-integration', 'properties', createObject('addressPrefix', parameters('apimIntegrationSubnetPrefix'), 'networkSecurityGroup', createObject('id', resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')))), 'delegations', createArray(createObject('name', 'apim-standard-v2-integration', 'properties', createObject('serviceName', 'Microsoft.Web/serverFarms'))))), createObject('name', 'snet-private-endpoints', 'properties', createObject('addressPrefix', parameters('privateEndpointsSubnetPrefix'), 'privateEndpointNetworkPolicies', 'Enabled'))))]"
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-sybte-stg-apim-{0}', variables('suffix')))]"
+                "apimNsg"
               ]
             }
-          ],
+          },
           "outputs": {
             "vnetResourceId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-stg-{0}', variables('suffix')))]"
+              "value": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
             },
             "frontendIntegrationSubnetId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-frontend-integration')]"
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-frontend-integration')]"
             },
             "backendIntegrationSubnetId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-backend-integration')]"
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-backend-integration')]"
             },
             "ideaEngineIntegrationSubnetId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-idea-engine-integration')]"
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-idea-engine-integration')]"
             },
             "privateEndpointsSubnetId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-private-endpoints')]"
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
             },
             "apimIntegrationSubnetId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-apim-integration')]"
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-apim-integration')]"
             }
           }
         }
       }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-foundation",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "16555150320877485184"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "defaultValue": "uksouth",
+              "metadata": {
+                "description": "Confirm the target region with the Azure administrator before deployment."
+              }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "tags": {
+              "project": "SYBTE",
+              "environment": "[parameters('environment')]",
+              "managedBy": "Bicep"
+            }
+          },
+          "resources": {
+            "workspace": {
+              "type": "Microsoft.OperationalInsights/workspaces",
+              "apiVersion": "2023-09-01",
+              "name": "[format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "sku": {
+                  "name": "PerGB2018"
+                },
+                "retentionInDays": 30,
+                "features": {
+                  "disableLocalAuth": true,
+                  "enableLogAccessUsingOnlyResourcePermissions": true
+                }
+              }
+            },
+            "insights": {
+              "type": "Microsoft.Insights/components",
+              "apiVersion": "2020-02-02",
+              "name": "[format('appi-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "kind": "web",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "Application_Type": "web",
+                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+                "DisableLocalAuth": true
+              },
+              "dependsOn": [
+                "workspace"
+              ]
+            },
+            "vault": {
+              "type": "Microsoft.KeyVault/vaults",
+              "apiVersion": "2023-07-01",
+              "name": "[format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "tenantId": "[tenant().tenantId]",
+                "sku": {
+                  "family": "A",
+                  "name": "standard"
+                },
+                "accessPolicies": [],
+                "enableRbacAuthorization": true,
+                "enableSoftDelete": true,
+                "softDeleteRetentionInDays": 90,
+                "enablePurgeProtection": true,
+                "publicNetworkAccess": "Disabled",
+                "networkAcls": {
+                  "bypass": "None",
+                  "defaultAction": "Deny",
+                  "ipRules": [],
+                  "virtualNetworkRules": []
+                }
+              }
+            }
+          },
+          "outputs": {
+            "workspaceResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+            },
+            "applicationInsightsResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Insights/components', format('appi-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+            },
+            "keyVaultResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-identities",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "5111141878012871226"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved staging region."
+              }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "workloads": [
+              "frontend",
+              "backend",
+              "idea-engine"
+            ]
+          },
+          "resources": {
+            "identities": {
+              "copy": {
+                "name": "identities",
+                "count": "[length(variables('workloads'))]"
+              },
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[copyIndex()], variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": {
+                "project": "SYBTE",
+                "environment": "[parameters('environment')]",
+                "managedBy": "Bicep",
+                "workload": "[variables('workloads')[copyIndex()]]"
+              }
+            }
+          },
+          "outputs": {
+            "identityResourceIds": {
+              "type": "array",
+              "copy": {
+                "count": "[length(range(0, length(variables('workloads'))))]",
+                "input": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('workloads')[range(0, length(variables('workloads')))[copyIndex()]], variables('suffix')))]"
+              }
+            },
+            "identityPrincipalIds": {
+              "type": "array",
+              "copy": {
+                "count": "[length(range(0, length(variables('workloads'))))]",
+                "input": "[reference(format('identities[{0}]', range(0, length(variables('workloads')))[copyIndex()])).principalId]"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-private-dns",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "11230064019801146997"
+            }
+          },
+          "parameters": {
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "zoneNames": [
+              "privatelink.vaultcore.azure.net",
+              "privatelink.postgres.database.azure.com",
+              "privatelink.azurecr.io"
+            ],
+            "tags": {
+              "project": "SYBTE",
+              "environment": "[parameters('environment')]",
+              "managedBy": "Bicep"
+            }
+          },
+          "resources": {
+            "vnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2024-05-01",
+              "name": "[format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+            },
+            "zones": {
+              "copy": {
+                "name": "zones",
+                "count": "[length(variables('zoneNames'))]"
+              },
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2020-06-01",
+              "name": "[variables('zoneNames')[copyIndex()]]",
+              "location": "global",
+              "tags": "[variables('tags')]",
+              "properties": {}
+            },
+            "links": {
+              "copy": {
+                "name": "links",
+                "count": "[length(range(0, length(variables('zoneNames'))))]"
+              },
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2020-06-01",
+              "name": "[format('{0}/{1}', variables('zoneNames')[range(0, length(variables('zoneNames')))[copyIndex()]], format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+              "location": "global",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+                }
+              },
+              "dependsOn": [
+                "[format('zones[{0}]', range(0, length(variables('zoneNames')))[copyIndex()])]"
+              ]
+            }
+          },
+          "outputs": {
+            "keyVaultPrivateDnsZoneId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[0])]"
+            },
+            "postgresPrivateDnsZoneId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[1])]"
+            },
+            "acrPrivateDnsZoneId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateDnsZones', variables('zoneNames')[2])]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'staging-vnet')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-app-private-dns",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "11713518695076016577"
+            }
+          },
+          "parameters": {
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "tags": {
+              "project": "SYBTE",
+              "environment": "[parameters('environment')]",
+              "managedBy": "Bicep"
+            }
+          },
+          "resources": {
+            "vnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2024-05-01",
+              "name": "[format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+            },
+            "zone": {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2020-06-01",
+              "name": "privatelink.azurewebsites.net",
+              "location": "global",
+              "tags": "[variables('tags')]",
+              "properties": {}
+            },
+            "link": {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2020-06-01",
+              "name": "[format('{0}/{1}', 'privatelink.azurewebsites.net', format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+              "location": "global",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+                }
+              },
+              "dependsOn": [
+                "zone"
+              ]
+            }
+          },
+          "outputs": {
+            "appPrivateDnsZoneId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.azurewebsites.net')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'staging-vnet')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-keyvault-private",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "[variables('environment')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "keyVaultPrivateDnsZoneId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'staging-private-dns'), '2025-04-01').outputs.keyVaultPrivateDnsZoneId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "9497103004592720636"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved staging region. Must match the existing staging VNet location."
+              }
+            },
+            "keyVaultPrivateDnsZoneId": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Full ARM resource ID of the approved privatelink.vaultcore.azure.net private DNS zone, linked to the staging VNet. No default."
+              }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "production",
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "tags": {
+              "project": "SYBTE",
+              "environment": "[parameters('environment')]",
+              "managedBy": "Bicep"
+            }
+          },
+          "resources": {
+            "vault": {
+              "existing": true,
+              "type": "Microsoft.KeyVault/vaults",
+              "apiVersion": "2023-07-01",
+              "name": "[format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+            },
+            "vnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2024-05-01",
+              "name": "[format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+            },
+            "endpointSubnet": {
+              "existing": true,
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
+            },
+            "vaultEndpoint": {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-05-01",
+              "name": "[format('pe-sybte-{0}-kv-{1}', variables('environmentCode'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[format('sybte-{0}-vault', variables('environmentCode'))]",
+                    "properties": {
+                      "privateLinkServiceId": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+                      "groupIds": [
+                        "vault"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "zoneGroup": {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('pe-sybte-{0}-kv-{1}', variables('environmentCode'), variables('suffix')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "keyvault",
+                    "properties": {
+                      "privateDnsZoneId": "[parameters('keyVaultPrivateDnsZoneId')]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "vaultEndpoint"
+              ]
+            }
+          },
+          "outputs": {
+            "privateEndpointResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-kv-{1}', variables('environmentCode'), variables('suffix')))]"
+            },
+            "privateDnsZoneGroupResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', format('pe-sybte-{0}-kv-{1}', variables('environmentCode'), variables('suffix')), 'default')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'staging-private-dns')]",
+        "[resourceId('Microsoft.Resources/deployments', 'staging-foundation')]"
+      ]
     }
   ]
 }

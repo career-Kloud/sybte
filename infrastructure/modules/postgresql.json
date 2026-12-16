@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "16193827463058948359"
+      "templateHash": "13705106025706760144"
     }
   },
   "parameters": {
@@ -53,23 +54,43 @@
       "metadata": {
         "description": "Full ID of the approved privatelink.postgres.database.azure.com zone, linked to the staging VNet."
       }
+    },
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "production",
+        "staging"
+      ]
     }
   },
   "variables": {
-    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+    "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
     "tags": {
       "project": "SYBTE",
-      "environment": "staging",
+      "environment": "[parameters('environment')]",
       "managedBy": "Bicep",
       "workload": "[parameters('workload')]"
     },
-    "databaseName": "[if(equals(parameters('workload'), 'backend'), 'sybte_backend_staging', 'sybte_ideas_staging')]"
+    "databaseName": "[if(equals(parameters('workload'), 'backend'), format('sybte_backend_{0}', parameters('environment')), format('sybte_ideas_{0}', parameters('environment')))]"
   },
-  "resources": [
-    {
+  "resources": {
+    "vnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+    },
+    "endpointSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
+    },
+    "server": {
       "type": "Microsoft.DBforPostgreSQL/flexibleServers",
       "apiVersion": "2024-08-01",
-      "name": "[format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix'))]",
+      "name": "[format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "sku": {
@@ -97,33 +118,33 @@
         }
       }
     },
-    {
+    "database": {
       "type": "Microsoft.DBforPostgreSQL/flexibleServers/databases",
       "apiVersion": "2024-08-01",
-      "name": "[format('{0}/{1}', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix')), variables('databaseName'))]",
+      "name": "[format('{0}/{1}', format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), variables('databaseName'))]",
       "properties": {
         "charset": "UTF8",
         "collation": "en_US.utf8"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix')))]"
+        "server"
       ]
     },
-    {
+    "privateEndpoint": {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-05-01",
-      "name": "[format('pe-sybte-stg-psql-{0}-{1}', parameters('workload'), variables('suffix'))]",
+      "name": "[format('pe-sybte-{0}-psql-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix'))]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "properties": {
         "subnet": {
-          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-private-endpoints')]"
+          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
         },
         "privateLinkServiceConnections": [
           {
-            "name": "[format('sybte-stg-postgres-{0}', parameters('workload'))]",
+            "name": "[format('sybte-{0}-postgres-{1}', variables('environmentCode'), parameters('workload'))]",
             "properties": {
-              "privateLinkServiceId": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix')))]",
+              "privateLinkServiceId": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]",
               "groupIds": [
                 "postgresqlServer"
               ]
@@ -132,13 +153,13 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix')))]"
+        "server"
       ]
     },
-    {
+    "zoneGroup": {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-05-01",
-      "name": "[format('{0}/{1}', format('pe-sybte-stg-psql-{0}-{1}', parameters('workload'), variables('suffix')), 'default')]",
+      "name": "[format('{0}/{1}', format('pe-sybte-{0}-psql-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), 'default')]",
       "properties": {
         "privateDnsZoneConfigs": [
           {
@@ -150,30 +171,30 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-stg-psql-{0}-{1}', parameters('workload'), variables('suffix')))]"
+        "privateEndpoint"
       ]
     }
-  ],
+  },
   "outputs": {
     "serverResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix')))]"
+      "value": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
     },
     "serverFqdn": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix'))), '2024-08-01').fullyQualifiedDomainName]"
+      "value": "[reference('server').fullyQualifiedDomainName]"
     },
     "databaseResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers/databases', format('psql-sybte-stg-{0}-{1}', parameters('workload'), variables('suffix')), variables('databaseName'))]"
+      "value": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers/databases', format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), variables('databaseName'))]"
     },
     "privateEndpointResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-stg-psql-{0}-{1}', parameters('workload'), variables('suffix')))]"
+      "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-psql-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')))]"
     },
     "privateDnsZoneGroupResourceId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', format('pe-sybte-stg-psql-{0}-{1}', parameters('workload'), variables('suffix')), 'default')]"
+      "value": "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', format('pe-sybte-{0}-psql-{1}-{2}', variables('environmentCode'), parameters('workload'), variables('suffix')), 'default')]"
     }
   }
 }

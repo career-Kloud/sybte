@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "5941030012166037718"
+      "templateHash": "11167965630087381733"
     }
   },
   "parameters": {
@@ -60,6 +61,13 @@
       "metadata": {
         "description": "Explicit supported, privacy-reviewed APIM resource log categories. No payload tracing."
       }
+    },
+    "environment": {
+      "type": "string",
+      "allowedValues": [
+        "production",
+        "staging"
+      ]
     }
   },
   "variables": {
@@ -105,10 +113,11 @@
         }
       }
     ],
-    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+    "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
     "tags": {
       "project": "SYBTE",
-      "environment": "staging",
+      "environment": "[parameters('environment')]",
       "managedBy": "Bicep"
     },
     "appWorkloads": [
@@ -121,8 +130,52 @@
       "idea-engine"
     ]
   },
-  "resources": [
-    {
+  "resources": {
+    "workspace": {
+      "existing": true,
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+    },
+    "apps": {
+      "copy": {
+        "name": "apps",
+        "count": "[length(variables('appWorkloads'))]"
+      },
+      "existing": true,
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2024-04-01",
+      "name": "[format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('appWorkloads')[copyIndex()], variables('suffix'))]"
+    },
+    "postgres": {
+      "copy": {
+        "name": "postgres",
+        "count": "[length(variables('postgresWorkloads'))]"
+      },
+      "existing": true,
+      "type": "Microsoft.DBforPostgreSQL/flexibleServers",
+      "apiVersion": "2024-08-01",
+      "name": "[format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('postgresWorkloads')[copyIndex()], variables('suffix'))]"
+    },
+    "vault": {
+      "existing": true,
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "[format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+    },
+    "registry": {
+      "existing": true,
+      "type": "Microsoft.ContainerRegistry/registries",
+      "apiVersion": "2023-07-01",
+      "name": "[format('acrsybte{0}{1}', variables('environmentCode'), variables('suffix'))]"
+    },
+    "apim": {
+      "existing": true,
+      "type": "Microsoft.ApiManagement/service",
+      "apiVersion": "2024-05-01",
+      "name": "[format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]"
+    },
+    "appDiagnostics": {
       "copy": {
         "name": "appDiagnostics",
         "count": "[length(range(0, length(variables('appWorkloads'))))]"
@@ -130,14 +183,14 @@
       "condition": "[not(empty(parameters('appLogCategories')))]",
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
-      "scope": "[resourceId('Microsoft.Web/sites', format('app-sybte-stg-{0}-{1}', variables('appWorkloads')[range(0, length(variables('appWorkloads')))[copyIndex()]], variables('suffix')))]",
-      "name": "diag-sybte-stg",
+      "scope": "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('appWorkloads')[range(0, length(variables('appWorkloads')))[copyIndex()]], variables('suffix')))]",
+      "name": "[format('diag-sybte-{0}', variables('environmentCode'))]",
       "properties": {
-        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "logs": "[variables('appLogs')]"
       }
     },
-    {
+    "postgresDiagnostics": {
       "copy": {
         "name": "postgresDiagnostics",
         "count": "[length(range(0, length(variables('postgresWorkloads'))))]"
@@ -145,72 +198,72 @@
       "condition": "[not(empty(parameters('postgresLogCategories')))]",
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
-      "scope": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-stg-{0}-{1}', variables('postgresWorkloads')[range(0, length(variables('postgresWorkloads')))[copyIndex()]], variables('suffix')))]",
-      "name": "diag-sybte-stg",
+      "scope": "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('psql-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('postgresWorkloads')[range(0, length(variables('postgresWorkloads')))[copyIndex()]], variables('suffix')))]",
+      "name": "[format('diag-sybte-{0}', variables('environmentCode'))]",
       "properties": {
-        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "logs": "[variables('postgresLogs')]"
       }
     },
-    {
+    "vaultDiagnostics": {
       "condition": "[not(empty(parameters('keyVaultLogCategories')))]",
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
-      "scope": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-stg-{0}', variables('suffix')))]",
-      "name": "diag-sybte-stg",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+      "name": "[format('diag-sybte-{0}', variables('environmentCode'))]",
       "properties": {
-        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "logs": "[variables('vaultLogs')]"
       }
     },
-    {
+    "acrDiagnostics": {
       "condition": "[not(empty(parameters('acrLogCategories')))]",
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
-      "scope": "[resourceId('Microsoft.ContainerRegistry/registries', format('acrsybtestg{0}', variables('suffix')))]",
-      "name": "diag-sybte-stg",
+      "scope": "[resourceId('Microsoft.ContainerRegistry/registries', format('acrsybte{0}{1}', variables('environmentCode'), variables('suffix')))]",
+      "name": "[format('diag-sybte-{0}', variables('environmentCode'))]",
       "properties": {
-        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "logs": "[variables('acrLogs')]"
       }
     },
-    {
+    "apimDiagnostics": {
       "condition": "[and(parameters('includeApim'), not(empty(parameters('apimLogCategories'))))]",
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
-      "scope": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-stg-{0}', variables('suffix')))]",
-      "name": "diag-sybte-stg",
+      "scope": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+      "name": "[format('diag-sybte-{0}', variables('environmentCode'))]",
       "properties": {
-        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-stg-{0}', variables('suffix')))]",
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
         "logs": "[variables('apimLogs')]"
       }
     },
-    {
+    "actionGroup": {
       "type": "Microsoft.Insights/actionGroups",
       "apiVersion": "2023-01-01",
-      "name": "[format('ag-sybte-stg-{0}', variables('suffix'))]",
+      "name": "[format('ag-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
       "location": "global",
       "tags": "[variables('tags')]",
       "properties": {
-        "groupShortName": "SYBTE-STG",
+        "groupShortName": "[format('SYBTE-{0}', toUpper(variables('environmentCode')))]",
         "enabled": true,
         "emailReceivers": [
           {
-            "name": "staging-operations",
+            "name": "[format('{0}-operations', parameters('environment'))]",
             "emailAddress": "[parameters('alertEmail')]",
             "useCommonAlertSchema": true
           }
         ]
       }
     },
-    {
+    "httpAlerts": {
       "copy": {
         "name": "httpAlerts",
         "count": "[length(variables('appWorkloads'))]"
       },
       "type": "Microsoft.Insights/metricAlerts",
       "apiVersion": "2018-03-01",
-      "name": "[format('alert-sybte-stg-{0}-http5xx-{1}', variables('appWorkloads')[copyIndex()], variables('suffix'))]",
+      "name": "[format('alert-sybte-{0}-{1}-http5xx-{2}', variables('environmentCode'), variables('appWorkloads')[copyIndex()], variables('suffix'))]",
       "location": "global",
       "tags": "[variables('tags')]",
       "properties": {
@@ -218,7 +271,7 @@
         "severity": 2,
         "enabled": true,
         "scopes": [
-          "[resourceId('Microsoft.Web/sites', format('app-sybte-stg-{0}-{1}', variables('appWorkloads')[copyIndex()], variables('suffix')))]"
+          "[resourceId('Microsoft.Web/sites', format('app-sybte-{0}-{1}-{2}', variables('environmentCode'), variables('appWorkloads')[copyIndex()], variables('suffix')))]"
         ],
         "evaluationFrequency": "PT1M",
         "windowSize": "PT5M",
@@ -241,19 +294,19 @@
         },
         "actions": [
           {
-            "actionGroupId": "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-stg-{0}', variables('suffix')))]"
+            "actionGroupId": "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
           }
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-stg-{0}', variables('suffix')))]"
+        "actionGroup"
       ]
     }
-  ],
+  },
   "outputs": {
     "actionGroupId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-stg-{0}', variables('suffix')))]"
+      "value": "[resourceId('Microsoft.Insights/actionGroups', format('ag-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
     }
   }
 }
