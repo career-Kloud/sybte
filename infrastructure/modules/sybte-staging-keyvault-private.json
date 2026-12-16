@@ -1,0 +1,87 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "8777207064344930260"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Approved staging region. Must match the existing staging VNet location."
+      }
+    },
+    "keyVaultPrivateDnsZoneId": {
+      "type": "string",
+      "minLength": 1,
+      "metadata": {
+        "description": "Full ARM resource ID of the approved privatelink.vaultcore.azure.net private DNS zone, linked to the staging VNet. No default."
+      }
+    }
+  },
+  "variables": {
+    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "tags": {
+      "project": "SYBTE",
+      "environment": "staging",
+      "managedBy": "Bicep"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/privateEndpoints",
+      "apiVersion": "2024-05-01",
+      "name": "[format('pe-sybte-stg-kv-{0}', variables('suffix'))]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "subnet": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-stg-{0}', variables('suffix')), 'snet-private-endpoints')]"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "sybte-stg-vault",
+            "properties": {
+              "privateLinkServiceId": "[resourceId('Microsoft.KeyVault/vaults', format('kv-sy-stg-{0}', variables('suffix')))]",
+              "groupIds": [
+                "vault"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', format('pe-sybte-stg-kv-{0}', variables('suffix')), 'default')]",
+      "properties": {
+        "privateDnsZoneConfigs": [
+          {
+            "name": "keyvault",
+            "properties": {
+              "privateDnsZoneId": "[parameters('keyVaultPrivateDnsZoneId')]"
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-stg-kv-{0}', variables('suffix')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "privateEndpointResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-stg-kv-{0}', variables('suffix')))]"
+    },
+    "privateDnsZoneGroupResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/privateEndpoints/privateDnsZoneGroups', format('pe-sybte-stg-kv-{0}', variables('suffix')), 'default')]"
+    }
+  }
+}
