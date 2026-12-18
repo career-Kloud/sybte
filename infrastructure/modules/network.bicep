@@ -1,7 +1,7 @@
 // SYBTE virtual network and integration subnets.
 // Use only this version for initial provisioning after approval,
 // subscription inventory, RBAC, policy, non-overlapping CIDRs and What-If.
-// Keep the full subnet list in this template when extending the VNet.
+// Manage subnets as independent child resources.
 // Adds a dedicated APIM Standard v2 integration subnet and NSG.
 // No peering, private endpoints, DNS zones, routes or apps are created.
 // NSG defaults permit outbound Internet; review egress requirements before deployment.
@@ -52,21 +52,6 @@ var appSubnets = [
   }
 ]
 
-var delegatedSubnets = [for subnet in appSubnets: {
-  name: subnet.name
-  properties: {
-    addressPrefix: subnet.prefix
-    delegations: [
-      {
-        name: 'app-service-integration'
-        properties: {
-          serviceName: 'Microsoft.Web/serverFarms'
-        }
-      }
-    ]
-  }
-}]
-
 resource apimNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   name: 'nsg-sybte-${environmentCode}-apim-${suffix}'
   location: location
@@ -95,37 +80,58 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   location: location
   tags: tags
   properties: {
+    privateEndpointVNetPolicies: 'Disabled'
     addressSpace: {
       addressPrefixes: [
         vnetAddressPrefix
       ]
     }
-    subnets: concat(delegatedSubnets, [
+  }
+}
+
+resource integrationSubnets 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = [for subnet in appSubnets: {
+  parent: vnet
+  name: subnet.name
+  properties: {
+    addressPrefix: subnet.prefix
+    privateEndpointNetworkPolicies: 'Disabled'
+    delegations: [
       {
-        name: 'snet-apim-integration'
+        name: 'app-service-integration'
         properties: {
-          addressPrefix: apimIntegrationSubnetPrefix
-          networkSecurityGroup: {
-            id: apimNsg.id
-          }
-          delegations: [
-            {
-              name: 'apim-standard-v2-integration'
-              properties: {
-                serviceName: 'Microsoft.Web/serverFarms'
-              }
-            }
-          ]
+          serviceName: 'Microsoft.Web/serverFarms'
         }
       }
+    ]
+  }
+}]
+
+resource apimSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
+  parent: vnet
+  name: 'snet-apim-integration'
+  properties: {
+    addressPrefix: apimIntegrationSubnetPrefix
+    privateEndpointNetworkPolicies: 'Disabled'
+    networkSecurityGroup: {
+      id: apimNsg.id
+    }
+    delegations: [
       {
-        name: 'snet-private-endpoints'
+        name: 'apim-standard-v2-integration'
         properties: {
-          addressPrefix: privateEndpointsSubnetPrefix
-          privateEndpointNetworkPolicies: 'Enabled'
+          serviceName: 'Microsoft.Web/serverFarms'
         }
       }
-    ])
+    ]
+  }
+}
+
+resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
+  parent: vnet
+  name: 'snet-private-endpoints'
+  properties: {
+    addressPrefix: privateEndpointsSubnetPrefix
+    privateEndpointNetworkPolicies: 'Enabled'
   }
 }
 
