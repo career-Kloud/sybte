@@ -1,0 +1,76 @@
+name: SYBTE Staging CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  application-integration:
+    name: Build and test application
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Build backend
+        run: bash ci/build-image.sh backend
+
+      - name: Build migration image
+        run: bash ci/build-image.sh backend-migrations
+
+      - name: Build frontend
+        run: bash ci/build-image.sh frontend
+
+      - name: Prepare PostgreSQL test image
+        run: docker pull --platform linux/amd64 postgres:16
+
+      - name: Run functional integration tests
+        env:
+          BACKEND_IMAGE: sybte-backend:ci-${{ github.sha }}
+          MIGRATION_IMAGE: sybte-backend-migrations:ci-${{ github.sha }}
+          FRONTEND_IMAGE: sybte-frontend:ci-${{ github.sha }}
+        run: bash ci/smoke-test.sh
+
+      - name: Verify test resource cleanup
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          CONTAINERS=$(docker ps -a \
+            --filter name=sybte-ci- \
+            --format '{{.Names}}')
+
+          NETWORKS=$(docker network ls \
+            --filter name=sybte-ci- \
+            --format '{{.Name}}')
+
+          VOLUMES=$(docker volume ls \
+            --filter name=sybte-ci- \
+            --format '{{.Name}}')
+
+          test -z "$CONTAINERS"
+          test -z "$NETWORKS"
+          test -z "$VOLUMES"
+
+          echo "PASS: No remaining named test resources"
+
+  idea-engine:
+    name: Build Idea Engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Build Idea Engine
+        run: bash ci/build-image.sh idea-engine

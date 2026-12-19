@@ -1,0 +1,225 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "617226723695815906"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "uksouth"
+    },
+    "publisherName": {
+      "type": "string"
+    },
+    "publisherEmail": {
+      "type": "string"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "staging-apim",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "environment": {
+            "value": "staging"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "publisherName": {
+            "value": "[parameters('publisherName')]"
+          },
+          "publisherEmail": {
+            "value": "[parameters('publisherEmail')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "16043418530817993619"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "Approved region matching the dedicated APIM integration VNet."
+              }
+            },
+            "publisherName": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Approved organisation publisher name."
+              }
+            },
+            "publisherEmail": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Approved operational publisher email; no personal placeholder."
+              }
+            },
+            "environment": {
+              "type": "string",
+              "allowedValues": [
+                "staging"
+              ]
+            }
+          },
+          "variables": {
+            "environmentCode": "[if(equals(parameters('environment'), 'staging'), 'stg', 'prd')]",
+            "suffix": "[uniqueString(resourceGroup().id, format('sybte-{0}', variables('environmentCode')))]",
+            "tags": {
+              "project": "SYBTE",
+              "environment": "[parameters('environment')]",
+              "managedBy": "Bicep"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.ApiManagement/service",
+              "apiVersion": "2024-05-01",
+              "name": "[format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[variables('tags')]",
+              "sku": {
+                "name": "StandardV2",
+                "capacity": 1
+              },
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "properties": {
+                "publisherName": "[parameters('publisherName')]",
+                "publisherEmail": "[parameters('publisherEmail')]",
+                "virtualNetworkType": "External",
+                "virtualNetworkConfiguration": {
+                  "subnetResourceId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-apim-integration')]"
+                },
+                "publicNetworkAccess": "Enabled"
+              }
+            },
+            {
+              "type": "Microsoft.ApiManagement/service/policies",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'policy')]",
+              "properties": {
+                "format": "rawxml",
+                "value": "<policies>\r\n  <inbound>\r\n    <return-response>\r\n      <set-status code=\"503\" reason=\"Staging API not enabled\" />\r\n    </return-response>\r\n  </inbound>\r\n  <backend>\r\n    <forward-request />\r\n  </backend>\r\n  <outbound />\r\n  <on-error />\r\n</policies>\r\n"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2020-06-01",
+              "name": "privatelink.azure-api.net",
+              "location": "global",
+              "tags": "[variables('tags')]",
+              "properties": {}
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2020-06-01",
+              "name": "[format('{0}/{1}', 'privatelink.azure-api.net', format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+              "location": "global",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.azure-api.net')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-05-01",
+              "name": "[format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix'))]",
+              "location": "[parameters('location')]",
+              "tags": "[variables('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'snet-private-endpoints')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[format('sybte-{0}-apim', variables('environmentCode'))]",
+                    "properties": {
+                      "privateLinkServiceId": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+                      "groupIds": [
+                        "Gateway"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+                "[resourceId('Microsoft.ApiManagement/service/policies', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')), 'policy')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "apim",
+                    "properties": {
+                      "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.azure-api.net')]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')))]",
+                "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', 'privatelink.azure-api.net', format('link-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]",
+                "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.azure-api.net')]"
+              ]
+            }
+          ],
+          "outputs": {
+            "apimResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix')))]"
+            },
+            "gatewayUrl": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.ApiManagement/service', format('apim-sybte-{0}-{1}', variables('environmentCode'), variables('suffix'))), '2024-05-01').gatewayUrl]"
+            },
+            "privateEndpointResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/privateEndpoints', format('pe-sybte-{0}-apim-{1}', variables('environmentCode'), variables('suffix')))]"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "gatewayUrl": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'staging-apim'), '2025-04-01').outputs.gatewayUrl.value]"
+    }
+  }
+}
