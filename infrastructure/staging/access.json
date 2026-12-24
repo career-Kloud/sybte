@@ -1,0 +1,237 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "8177085761103988647"
+    }
+  },
+  "parameters": {
+    "frontendPrincipalId": {
+      "type": "string",
+      "metadata": {
+        "description": "Microsoft Entra principal ID of the existing frontend managed identity."
+      }
+    },
+    "backendPrincipalId": {
+      "type": "string",
+      "metadata": {
+        "description": "Microsoft Entra principal ID of the existing backend managed identity."
+      }
+    },
+    "ideaEnginePrincipalId": {
+      "type": "string",
+      "metadata": {
+        "description": "Microsoft Entra principal ID of the existing Idea Engine managed identity."
+      }
+    },
+    "grantRegistryPull": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Explicitly enable approved registry pull role assignments."
+      }
+    },
+    "frontendSecretNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [],
+      "metadata": {
+        "description": "Approved frontend secret names."
+      }
+    },
+    "backendSecretNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [],
+      "metadata": {
+        "description": "Approved backend secret names."
+      }
+    },
+    "ideaEngineSecretNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [],
+      "metadata": {
+        "description": "Approved Idea Engine secret names."
+      }
+    }
+  },
+  "variables": {
+    "suffix": "[uniqueString(resourceGroup().id, 'sybte-stg')]",
+    "workloads": [
+      "frontend",
+      "backend",
+      "idea-engine"
+    ],
+    "principalIdsByWorkload": {
+      "frontend": "[parameters('frontendPrincipalId')]",
+      "backend": "[parameters('backendPrincipalId')]",
+      "idea-engine": "[parameters('ideaEnginePrincipalId')]"
+    },
+    "secretNamesByWorkload": {
+      "frontend": "[parameters('frontendSecretNames')]",
+      "backend": "[parameters('backendSecretNames')]",
+      "idea-engine": "[parameters('ideaEngineSecretNames')]"
+    }
+  },
+  "resources": {
+    "workloadAccess": {
+      "copy": {
+        "name": "workloadAccess",
+        "count": "[length(variables('workloads'))]"
+      },
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('staging-{0}-access', variables('workloads')[copyIndex()])]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "registryName": {
+            "value": "[format('acrsybtestg{0}', variables('suffix'))]"
+          },
+          "vaultName": {
+            "value": "[format('kv-sy-stg-{0}', variables('suffix'))]"
+          },
+          "principalId": {
+            "value": "[variables('principalIdsByWorkload')[variables('workloads')[copyIndex()]]]"
+          },
+          "grantRegistryPull": {
+            "value": "[parameters('grantRegistryPull')]"
+          },
+          "secretNames": {
+            "value": "[variables('secretNamesByWorkload')[variables('workloads')[copyIndex()]]]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "4503517354433701330"
+            }
+          },
+          "parameters": {
+            "registryName": {
+              "type": "string",
+              "metadata": {
+                "description": "Existing Azure Container Registry name."
+              }
+            },
+            "vaultName": {
+              "type": "string",
+              "metadata": {
+                "description": "Existing Key Vault name."
+              }
+            },
+            "principalId": {
+              "type": "string",
+              "metadata": {
+                "description": "Microsoft Entra principal ID of the workload identity."
+              }
+            },
+            "grantRegistryPull": {
+              "type": "bool",
+              "metadata": {
+                "description": "Grant image pull access to the registry."
+              }
+            },
+            "secretNames": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "defaultValue": [],
+              "metadata": {
+                "description": "Approved existing secret names for this workload."
+              }
+            }
+          },
+          "variables": {
+            "uniqueSecretNames": "[union(parameters('secretNames'), parameters('secretNames'))]"
+          },
+          "resources": {
+            "registry": {
+              "existing": true,
+              "type": "Microsoft.ContainerRegistry/registries",
+              "apiVersion": "2023-07-01",
+              "name": "[parameters('registryName')]"
+            },
+            "vault": {
+              "existing": true,
+              "type": "Microsoft.KeyVault/vaults",
+              "apiVersion": "2023-07-01",
+              "name": "[parameters('vaultName')]"
+            },
+            "acrPullRole": {
+              "existing": true,
+              "type": "Microsoft.Authorization/roleDefinitions",
+              "apiVersion": "2022-04-01",
+              "subscriptionId": "[subscription().subscriptionId]",
+              "name": "7f951dda-4ed3-4680-a7ca-43fe172d538d"
+            },
+            "secretsUserRole": {
+              "existing": true,
+              "type": "Microsoft.Authorization/roleDefinitions",
+              "apiVersion": "2022-04-01",
+              "subscriptionId": "[subscription().subscriptionId]",
+              "name": "4633458b-17de-408a-b874-0445c86b69e6"
+            },
+            "registryAccess": {
+              "condition": "[parameters('grantRegistryPull')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName'))]",
+              "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName')), parameters('principalId'), subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            },
+            "secrets": {
+              "copy": {
+                "name": "secrets",
+                "count": "[length(variables('uniqueSecretNames'))]"
+              },
+              "existing": true,
+              "type": "Microsoft.KeyVault/vaults/secrets",
+              "apiVersion": "2023-07-01",
+              "name": "[format('{0}/{1}', parameters('vaultName'), variables('uniqueSecretNames')[copyIndex()])]"
+            },
+            "secretAccess": {
+              "copy": {
+                "name": "secretAccess",
+                "count": "[length(range(0, length(variables('uniqueSecretNames'))))]"
+              },
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', parameters('vaultName'), variables('uniqueSecretNames')[range(0, length(variables('uniqueSecretNames')))[copyIndex()]])]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults/secrets', parameters('vaultName'), variables('uniqueSecretNames')[range(0, length(variables('uniqueSecretNames')))[copyIndex()]]), parameters('principalId'), subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')]",
+                "principalId": "[parameters('principalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
