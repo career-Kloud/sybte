@@ -20,9 +20,18 @@ var tags = {
   managedBy: 'Bicep'
 }
 
+resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
+//   name: uniqueString(resourceGroup().id,'sybte-identityName-${environmentCode}' )
+  name: 'stg-identity-001'
+}
+// }
+
+
+
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
   name: 'vnet-sybte-${environmentCode}-${suffix}'
 }
+
 
 resource endpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
   parent: vnet
@@ -36,10 +45,18 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   sku: {
     name: 'Premium'
   }
+  // Assign existing User-Assigned Managed Identity
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${managedIdentity.id}': {}
+    }
+  }
   properties: {
     adminUserEnabled: false
     publicNetworkAccess: 'Disabled'
     networkRuleBypassOptions: 'None'
+
     networkRuleSet: {
       defaultAction: 'Deny'
       ipRules: []

@@ -28,3 +28,19 @@ sources before it can be activated.
 
 No production credentials or live deployment parameters
 are included.
+
+
+### To deploy the code run the following command
+
+az deployment group create \
+  --name staging-infrastructure \
+  --resource-group rg-compute\
+  --template-file infrastructure/staging/main.bicep \
+  --parameters \
+    vnetAddressPrefix='10.0.0.0/16' \
+    frontendSubnetPrefix='10.0.1.0/24' \
+    backendSubnetPrefix='10.0.2.0/24' \
+    ideaEngineSubnetPrefix='10.0.3.0/24' \
+    privateEndpointsSubnetPrefix='10.0.4.0/24' \
+    apimIntegrationSubnetPrefix='10.0.5.0/24' \
+  --mode Incremental

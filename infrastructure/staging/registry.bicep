@@ -13,3 +13,7 @@ module registry '../modules/acr.bicep' = {
 }
 
 output registryLoginServer string = registry.outputs.registryLoginServer
+
+
+// param identityName string
+

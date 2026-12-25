@@ -22,7 +22,7 @@ module plans '../modules/appservice-plans.bicep' = {
 }
 
 module vnet '../modules/network.bicep' = {
-  name: 'staging-vnet'
+  name: 'staging-vnet-rgcompute'
   params: {
     environment: environment
     location: location
@@ -36,7 +36,7 @@ module vnet '../modules/network.bicep' = {
 }
 
 module foundation '../modules/foundation.bicep' = {
-  name: 'staging-foundation'
+  name: 'staging-foundation-rgcompute'
   params: {
     environment: environment
     location: location
@@ -44,7 +44,7 @@ module foundation '../modules/foundation.bicep' = {
 }
 
 module identities '../modules/app-identities.bicep' = {
-  name: 'staging-identities'
+  name: 'staging-identities-rgcompute'
   params: {
     environment: environment
     location: location
@@ -52,7 +52,7 @@ module identities '../modules/app-identities.bicep' = {
 }
 
 module dns '../modules/private-dns.bicep' = {
-  name: 'staging-private-dns'
+  name: 'staging-private-dns-rgcompute'
   params: {
     environment: environment
   }
@@ -62,7 +62,7 @@ module dns '../modules/private-dns.bicep' = {
 }
 
 module appDns '../modules/app-private-dns.bicep' = {
-  name: 'staging-app-private-dns'
+  name: 'staging-app-private-dns-rgcompute'
   params: {
     environment: environment
   }
@@ -72,7 +72,7 @@ module appDns '../modules/app-private-dns.bicep' = {
 }
 
 module vaultEndpoint '../modules/keyvault-private.bicep' = {
-  name: 'staging-keyvault-private'
+  name: 'staging-keyvault-private-rgcompute'
   params: {
     environment: environment
     location: location

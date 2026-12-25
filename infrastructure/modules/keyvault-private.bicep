@@ -21,9 +21,34 @@ var tags = {
   managedBy: 'Bicep'
 }
 
+resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
+//   name: uniqueString(resourceGroup().id,'sybte-identityName-${environmentCode}' )
+  name: 'stg-identity-001'
+}
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
   name: 'kv-sy-${environmentCode}-${suffix}'
 }
+
+
+// resource keyVaultSecretsUserAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+//   name: guid(
+//     vault.id,
+//     managedIdentity.properties.principalId,
+//     keyVaultSecretsUserRoleId
+//   )
+
+//   scope: vault
+
+//   properties: {
+//     roleDefinitionId: subscriptionResourceId(
+//       'Microsoft.Authorization/roleDefinitions',
+//       keyVaultSecretsUserRoleId
+//     )
+//     principalId: managedIdentity.properties.principalId
+//     principalType: 'ServicePrincipal'
+//   }
+// }
+
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
   name: 'vnet-sybte-${environmentCode}-${suffix}'
